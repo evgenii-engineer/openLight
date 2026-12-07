@@ -1,6 +1,53 @@
 package llm
 
-import "strings"
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
+
+// clarificationQuestionMaxChars caps the model's clarification question.
+// Small models otherwise write two or three sentences, run into the
+// classifier's num_predict limit mid-string and return invalid JSON.
+const clarificationQuestionMaxChars = 100
+
+// orderedProperties is a JSON-schema "properties" object that keeps its key
+// order. Ollama's grammar makes the model emit fields in schema order, and a
+// Go map would serialise them alphabetically: needs_clarification before
+// skill, so the model decided to ask before it had picked anything.
+type orderedProperties []orderedProperty
+
+type orderedProperty struct {
+	Key    string
+	Schema any
+}
+
+func (p orderedProperties) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, prop := range p {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, err := json.Marshal(prop.Key)
+		if err != nil {
+			return nil, err
+		}
+		value, err := json.Marshal(prop.Schema)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(value)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+func clarificationQuestionSchema() map[string]any {
+	return map[string]any{"type": "string", "maxLength": clarificationQuestionMaxChars}
+}
 
 func routeResponseSchema(allowedGroups []string) map[string]any {
 	intentEnum := []string{"chat", "unknown"}
@@ -14,26 +61,18 @@ func routeResponseSchema(allowedGroups []string) map[string]any {
 	return map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
-		"properties": map[string]any{
-			"intent": map[string]any{
-				"type": "string",
-				"enum": intentEnum,
-			},
-			"confidence": map[string]any{
-				"type":    "number",
-				"minimum": 0,
-				"maximum": 1,
-			},
-			"needs_clarification": map[string]any{
-				"type": "boolean",
-			},
-			"clarification_question": map[string]any{
-				"type": "string",
-			},
+		// confidence before intent is the order the classifier was tuned
+		// with (what the old alphabetical map produced); putting intent
+		// first measurably hurt qwen2.5 on plain chat requests.
+		"properties": orderedProperties{
+			{"confidence", map[string]any{"type": "number", "minimum": 0, "maximum": 1}},
+			{"intent", map[string]any{"type": "string", "enum": intentEnum}},
+			{"needs_clarification", map[string]any{"type": "boolean"}},
+			{"clarification_question", clarificationQuestionSchema()},
 		},
 		"required": []string{
-			"intent",
 			"confidence",
+			"intent",
 			"needs_clarification",
 		},
 	}
@@ -46,25 +85,21 @@ func skillResponseSchema(allowedSkills []string, allowedServices []string, allow
 	return map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
-		"properties": map[string]any{
-			"skill": map[string]any{
-				"type": "string",
-				"enum": skillEnum,
-			},
-			"arguments": map[string]any{
+		"properties": orderedProperties{
+			{"skill", map[string]any{"type": "string", "enum": skillEnum}},
+			{"arguments", map[string]any{
 				"type":                 "object",
 				"additionalProperties": false,
 				"properties":           argumentProperties,
-			},
-			"needs_clarification": map[string]any{
-				"type": "boolean",
-			},
-			"clarification_question": map[string]any{
-				"type": "string",
-			},
+			}},
+			{"needs_clarification", map[string]any{"type": "boolean"}},
+			{"clarification_question", clarificationQuestionSchema()},
 		},
+		// arguments is required so the grammar emits it before
+		// needs_clarification: llama.cpp orders required fields first.
 		"required": []string{
 			"skill",
+			"arguments",
 			"needs_clarification",
 		},
 	}
