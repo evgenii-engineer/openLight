@@ -89,7 +89,7 @@ func (s *ThinkSkill) Execute(ctx context.Context, input skills.Input) (skills.Re
 		return skills.Result{}, err
 	}
 
-	response, err := s.provider.Chat(ctx, messages)
+	response, err := llm.ChatWith(ctx, s.provider, messages, llm.ChatOptions{NumPredict: thinkNumPredict})
 	if err != nil {
 		return skills.Result{}, err
 	}
@@ -99,6 +99,13 @@ func (s *ThinkSkill) Execute(ctx context.Context, input skills.Input) (skills.Re
 
 	return skills.Result{Text: trimResponse(response, s.maxResponseChars)}, nil
 }
+
+// thinkNumPredict is the generation budget for a reasoning turn. Ollama
+// counts thinking tokens against num_predict, so the chat default (64,
+// sized for short replies) was spent entirely on the reasoning trace and
+// /think came back empty. Measured on the Mac mini: a short code question
+// takes ~200 tokens on gemma4-12b and ~680 on LFM3-1.7B, trace included.
+const thinkNumPredict = 1024
 
 func (s *ThinkSkill) buildMessages(ctx context.Context, chatID int64, rawText, normalizedText string) ([]llm.ChatMessage, error) {
 	messages := []llm.ChatMessage{{

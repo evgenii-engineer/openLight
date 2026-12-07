@@ -298,6 +298,21 @@ type LLMProfileConfig struct {
 	// Think enables the model's reasoning mode (e.g. Gemma 4). Set to true
 	// for the "deep" profile; leave false (default) for fast/smart.
 	Think bool `yaml:"think"`
+	// Sampling overrides the chat sampling parameters for this profile.
+	// Unset fields keep the provider defaults. Structured classification
+	// calls are unaffected: they always decode at temperature 0.
+	Sampling LLMSamplingConfig `yaml:"sampling"`
+}
+
+// LLMSamplingConfig carries per-model sampling knobs. Small models are
+// sensitive to these (LFM3 ships with temperature 0.1, top_k 50,
+// repeat_penalty 1.1), so they belong in config rather than in code.
+// Pointers distinguish "not set" from an explicit zero.
+type LLMSamplingConfig struct {
+	Temperature   *float64 `yaml:"temperature"`
+	TopK          int      `yaml:"top_k"`
+	TopP          *float64 `yaml:"top_p"`
+	RepeatPenalty *float64 `yaml:"repeat_penalty"`
 }
 
 // HasProfile reports whether a profile with the given name is configured.
@@ -366,6 +381,7 @@ func (c LLMConfig) ResolveProfile(name string) LLMProfileConfig {
 	if profile.Think {
 		base.Think = true
 	}
+	base.Sampling = profile.Sampling
 	if strings.TrimSpace(base.KeepAlive) == "" {
 		base.KeepAlive = defaultKeepAliveForRole(name)
 	}

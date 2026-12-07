@@ -28,6 +28,9 @@ type ProviderConfig struct {
 	// Only meaningful for Ollama. Use for coding/planning profiles; leave
 	// false for normal conversation to avoid multi-second latency spikes.
 	Think bool
+	// Sampling overrides the chat sampling defaults. Only meaningful for
+	// Ollama; zero value keeps the provider's built-in defaults.
+	Sampling SamplingOptions
 }
 
 type ProviderFactory interface {
@@ -226,6 +229,7 @@ func buildOllamaProvider(cfg ProviderConfig, logger *slog.Logger) (Provider, err
 		KeepAlive: cfg.KeepAlive,
 		NumCtx:    cfg.NumCtx,
 		Think:     cfg.Think,
+		Sampling:  cfg.Sampling,
 	}, cfg.Timeout, logger), nil
 }
 

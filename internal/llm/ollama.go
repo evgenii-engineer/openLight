@@ -40,6 +40,7 @@ type OllamaProvider struct {
 	keepAlive string
 	numCtx    int
 	think     bool
+	sampling  SamplingOptions
 	client    *http.Client
 	logger    *slog.Logger
 }
@@ -57,6 +58,34 @@ type OllamaProviderOptions struct {
 	// Think enables Gemma 4's reasoning mode. Use for coding, planning,
 	// and architecture tasks. Avoid for normal conversation (high latency).
 	Think bool
+	// Sampling overrides the chat sampling defaults (temperature 0.2,
+	// top_p 0.9, repeat_penalty 1.05). Unset fields keep the defaults.
+	Sampling SamplingOptions
+}
+
+// SamplingOptions are per-profile chat sampling overrides. Pointers
+// distinguish "not configured" from an explicit zero.
+type SamplingOptions struct {
+	Temperature   *float64
+	TopK          int
+	TopP          *float64
+	RepeatPenalty *float64
+}
+
+// apply writes the configured overrides into an Ollama options map.
+func (s SamplingOptions) apply(options map[string]any) {
+	if s.Temperature != nil {
+		options["temperature"] = *s.Temperature
+	}
+	if s.TopK > 0 {
+		options["top_k"] = s.TopK
+	}
+	if s.TopP != nil {
+		options["top_p"] = *s.TopP
+	}
+	if s.RepeatPenalty != nil {
+		options["repeat_penalty"] = *s.RepeatPenalty
+	}
 }
 
 func NewOllamaProvider(endpoint, model string, timeout time.Duration, logger *slog.Logger) *OllamaProvider {
@@ -87,6 +116,7 @@ func NewOllamaProviderWithOptions(endpoint, model string, opts OllamaProviderOpt
 		keepAlive: keepAlive,
 		numCtx:    numCtx,
 		think:     opts.Think,
+		sampling:  opts.Sampling,
 		client: &http.Client{
 			Timeout:   timeout,
 			Transport: newOllamaTransport(),
@@ -203,8 +233,13 @@ func (p *OllamaProvider) ChatWithOptions(ctx context.Context, messages []ChatMes
 		"repeat_penalty": 1.05,
 		"num_predict":    numPredict,
 	}
+	p.sampling.apply(options)
+	// A per-call window never shrinks below the profile's own: Ollama
+	// reloads the model whenever num_ctx changes between requests, so a
+	// caller asking for less than the resident window would trade a
+	// multi-second reload for nothing.
 	numCtx := opts.NumCtx
-	if numCtx <= 0 {
+	if numCtx < p.numCtx {
 		numCtx = p.numCtx
 	}
 	if numCtx > 0 {

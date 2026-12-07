@@ -751,6 +751,12 @@ func buildProfileProvider(cfg config.Config, name string, logger *slog.Logger) (
 		KeepAlive: profile.KeepAlive,
 		NumCtx:    profile.NumCtx,
 		Think:     profile.Think,
+		Sampling: basellm.SamplingOptions{
+			Temperature:   profile.Sampling.Temperature,
+			TopK:          profile.Sampling.TopK,
+			TopP:          profile.Sampling.TopP,
+			RepeatPenalty: profile.Sampling.RepeatPenalty,
+		},
 	}, llmLogger)
 	if err != nil {
 		return nil, profile, fmt.Errorf("build %q llm profile: %w", name, err)
