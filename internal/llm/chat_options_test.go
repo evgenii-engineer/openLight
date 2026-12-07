@@ -170,3 +170,40 @@ var (
 	_ OptionChatter = (*HTTPProvider)(nil)
 	_ OptionChatter = (*RemoteLLMProvider)(nil)
 )
+
+func TestChatFormatReachesOllamaAndTheBrain(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"a":{"type":"string"}}}`)
+	messages := []ChatMessage{{Role: "user", Content: "hi"}}
+
+	ollama := &capture{}
+	ollamaServer := ollama.server(t, `{"message":{"content":"{}"}}`)
+	if _, err := NewOllamaProvider(ollamaServer.URL, "m", 5*time.Second, nil).
+		ChatWithOptions(context.Background(), messages, ChatOptions{Format: schema}); err != nil {
+		t.Fatalf("ollama chat: %v", err)
+	}
+	if format, ok := ollama.body["format"].(map[string]any); !ok || format["type"] != "object" {
+		t.Fatalf("ollama format = %#v, want the schema", ollama.body["format"])
+	}
+
+	brain := &capture{}
+	brainServer := brain.server(t, `{"response":"{}"}`)
+	if _, err := NewHTTPProvider(brainServer.URL, 5*time.Second, nil).
+		ChatWithOptions(context.Background(), messages, ChatOptions{Format: schema}); err != nil {
+		t.Fatalf("brain chat: %v", err)
+	}
+	if _, ok := brain.body["format"].(map[string]any); !ok {
+		t.Fatalf("brain payload format = %#v, want the schema", brain.body["format"])
+	}
+}
+
+func TestChatWithoutFormatSendsNone(t *testing.T) {
+	c := &capture{}
+	server := c.server(t, `{"message":{"content":"ok"}}`)
+	if _, err := NewOllamaProvider(server.URL, "m", 5*time.Second, nil).
+		Chat(context.Background(), []ChatMessage{{Role: "user", Content: "hi"}}); err != nil {
+		t.Fatalf("chat: %v", err)
+	}
+	if _, ok := c.body["format"]; ok {
+		t.Fatalf("plain chat sent a format: %#v", c.body["format"])
+	}
+}

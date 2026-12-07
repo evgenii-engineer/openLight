@@ -69,6 +69,11 @@ type ChatOptions struct {
 	// to widen the window too, or the prompt gets squeezed out to make
 	// room for the output.
 	NumCtx int
+
+	// Format is a JSON schema the answer must follow. Ollama compiles it
+	// into a grammar, so the model cannot return prose, fences or a
+	// half-closed object. Nil leaves the answer free-form.
+	Format json.RawMessage
 }
 
 // OptionChatter is implemented by providers that accept per-call chat
@@ -213,6 +218,9 @@ func (p *HTTPProvider) ChatWithOptions(ctx context.Context, messages []ChatMessa
 	}
 	if opts.NumCtx > 0 {
 		payload["num_ctx"] = opts.NumCtx
+	}
+	if len(opts.Format) > 0 {
+		payload["format"] = opts.Format
 	}
 	if err := p.do(ctx, payload, &response); err != nil {
 		return "", err

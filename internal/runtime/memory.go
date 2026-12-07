@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -330,6 +331,19 @@ func (c memoryChatter) Chat(ctx context.Context, messages []memory.ChatMessage) 
 	return basellm.ChatWith(ctx, c.provider, converted, basellm.ChatOptions{
 		NumPredict: distillNumPredict,
 		NumCtx:     distillNumCtx,
+	})
+}
+
+// ChatStructured is Chat with the answer held to a JSON schema.
+func (c memoryChatter) ChatStructured(ctx context.Context, messages []memory.ChatMessage, schema json.RawMessage) (string, error) {
+	converted := make([]basellm.ChatMessage, 0, len(messages))
+	for _, message := range messages {
+		converted = append(converted, basellm.ChatMessage{Role: message.Role, Content: message.Content})
+	}
+	return basellm.ChatWith(ctx, c.provider, converted, basellm.ChatOptions{
+		NumPredict: distillNumPredict,
+		NumCtx:     distillNumCtx,
+		Format:     schema,
 	})
 }
 

@@ -253,6 +253,9 @@ func (p *OllamaProvider) ChatWithOptions(ctx context.Context, messages []ChatMes
 		"keep_alive": keepAliveValue(p.keepAlive),
 		"options":    options,
 	}
+	if len(opts.Format) > 0 {
+		payload["format"] = opts.Format
+	}
 
 	body, err := json.Marshal(payload)
 	if err != nil {

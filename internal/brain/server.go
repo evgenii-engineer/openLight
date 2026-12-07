@@ -289,6 +289,9 @@ func (s *Server) handleLLMGenerate(w http.ResponseWriter, r *http.Request) {
 		if raw, ok := body["num_ctx"]; ok {
 			_ = json.Unmarshal(raw, &opts.NumCtx)
 		}
+		if raw, ok := body["format"]; ok && json.Valid(raw) && string(raw) != "null" {
+			opts.Format = raw
+		}
 		result, err := llm.ChatWith(ctx, provider, messages, opts)
 		callErr = err
 		if err != nil {
